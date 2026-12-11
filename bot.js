@@ -1,154 +1,80 @@
 const mineflayer = require('mineflayer');
 
-const CONFIG = {
-    host: 'nexuscraft-as8W.aternos.me',
-    port: 11460,
-    username: 'Bot24_7',
-    version: false, // Autodetecta o negocia la versión del servidor
-    chestRange: 5,
-    cycleIntervalMs: 45000,
-    reconnectDelayMs: 25000
-};
+const HOST = 'nexuscraft-as8W.aternos.me';
+const PORT = 11460;
+const USERNAME = 'Bot24_7';
 
-let currentBot = null;
-let actionInterval = null;
-let reconnectTimeout = null;
-let isStopping = false;
+let bot = null;
+let afkInterval = null;
+let reconnectTimer = null;
 
-function clearTimers() {
-    if (actionInterval) {
-        clearInterval(actionInterval);
-        actionInterval = null;
-    }
-    if (reconnectTimeout) {
-        clearTimeout(reconnectTimeout);
-        reconnectTimeout = null;
-    }
+function stopAfkLoop() {
+  if (afkInterval) {
+    clearInterval(afkInterval);
+    afkInterval = null;
+  }
 }
 
-function scheduleReconnect(source) {
-    if (isStopping || reconnectTimeout) return;
-    clearTimers();
-    console.log(`[NPC] Conexión cerrada (${source}). Reintentando en ${CONFIG.reconnectDelayMs / 1000}s...`);
-    reconnectTimeout = setTimeout(() => {
-        reconnectTimeout = null;
-        createBot();
-    }, CONFIG.reconnectDelayMs);
+function connectBot() {
+  stopAfkLoop();
+
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+
+  console.log(`[BOT] Conectando a ${HOST}:${PORT} como ${USERNAME}...`);
+
+  bot = mineflayer.createBot({
+    host: HOST,
+    port: PORT,
+    username: USERNAME,
+    auth: 'offline',
+    version: false
+  });
+
+  bot.once('login', () => {
+    console.log('[BOT] Sesión iniciada en el servidor.');
+  });
+
+  bot.once('spawn', () => {
+    console.log('[BOT] El bot apareció en el mundo.');
+
+    afkInterval = setInterval(() => {
+      if (!bot || !bot.entity) return;
+
+      try {
+        bot.setControlState('jump', true);
+        setTimeout(() => {
+          if (bot && bot.entity) {
+            bot.setControlState('jump', false);
+          }
+        }, 400);
+
+        const yaw = bot.entity.yaw + 0.5;
+        bot.look(yaw, bot.entity.pitch, false);
+        console.log('[BOT] Acción anti-AFK ejecutada.');
+      } catch (err) {
+        console.log(`[BOT] Aviso en rutina AFK: ${err.message}`);
+      }
+    }, 30000);
+  });
+
+  bot.on('kicked', (reason) => {
+    const text = typeof reason === 'object' ? JSON.stringify(reason) : String(reason);
+    console.log(`[BOT] Expulsado del servidor: ${text}`);
+  });
+
+  bot.on('error', (err) => {
+    console.log(`[BOT] Error de conexión: ${err.message}`);
+  });
+
+  bot.once('end', (reason) => {
+    stopAfkLoop();
+    console.log(`[BOT] Desconectado (${reason || 'fin de sesión'}). Reintentando en 20s...`);
+    reconnectTimer = setTimeout(connectBot, 20000);
+  });
 }
 
-function runNpcCycle(bot) {
-    if (!bot || !bot.entity) return;
+connectBot();
 
-    (async () => {
-        try {
-            const chestId = bot.registry?.blocksByName?.chest?.id;
-            const chestBlock = chestId
-                ? bot.findBlock({
-                    matching: chestId,
-                    maxDistance: CONFIG.chestRange
-                })
-                : null;
-
-            if (chestBlock) {
-                console.log('[NPC] Interactuando con el contenedor cercano...');
-                const chest = await bot.openChest(chestBlock);
-                console.log('[NPC] Contenedor abierto.');
-                await new Promise((resolve) => setTimeout(resolve, 2000));
-                chest.close();
-                console.log('[NPC] Contenedor cerrado.');
-            } else {
-                console.log('[NPC] Aviso: No se detectó ningún contenedor válido cerca.');
-            }
-
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-            if (!bot || !bot.entity) return;
-
-            bot.setControlState('jump', true);
-            setTimeout(() => {
-                if (bot && bot.entity) {
-                    bot.setControlState('jump', false);
-                }
-            }, 500);
-
-            console.log('[NPC] Acción anti-inactividad completada con éxito.');
-        } catch (err) {
-            console.log(`[NPC] Error en el ciclo de ejecución: ${err.message}`);
-        }
-    })();
-}
-
-function createBot() {
-    clearTimers();
-
-    if (currentBot) {
-        try {
-            currentBot.removeAllListeners();
-            currentBot.quit();
-        } catch (_) {}
-        currentBot = null;
-    }
-
-    console.log(`[NPC] Conectando a ${CONFIG.host}:${CONFIG.port} como "${CONFIG.username}"...`);
-
-    const bot = mineflayer.createBot({
-        host: CONFIG.host,
-        port: CONFIG.port,
-        username: CONFIG.username,
-        version: CONFIG.version
-    });
-
-    currentBot = bot;
-
-    bot.once('login', () => {
-        if (bot !== currentBot) return;
-        console.log('[NPC] Conexión establecida con el servidor de Minecraft.');
-    });
-
-    bot.once('spawn', () => {
-        if (bot !== currentBot) return;
-        console.log('[NPC] El bot ha aparecido correctamente en el mapa.');
-
-        if (actionInterval) clearInterval(actionInterval);
-        actionInterval = setInterval(() => runNpcCycle(bot), CONFIG.cycleIntervalMs);
-    });
-
-    bot.on('kicked', (reason) => {
-        if (bot !== currentBot) return;
-        const text = typeof reason === 'object' ? JSON.stringify(reason) : String(reason);
-        console.log(`[NPC] Expulsado por el servidor: ${text}`);
-        scheduleReconnect('kick');
-    });
-
-    bot.once('end', (reason) => {
-        if (bot !== currentBot) return;
-        scheduleReconnect(reason || 'end');
-    });
-
-    bot.on('error', (err) => {
-        if (bot !== currentBot) return;
-        console.log(`[NPC] Error de red detectado: ${err.message}`);
-    });
-}
-
-process.on('SIGINT', () => {
-    isStopping = true;
-    clearTimers();
-    if (currentBot) {
-        try { currentBot.quit(); } catch (_) {}
-    }
-    console.log('[NPC] Proceso detenido manualmente.');
-    process.exit(0);
-});
-
-process.on('SIGTERM', () => {
-    isStopping = true;
-    clearTimers();
-    if (currentBot) {
-        try { currentBot.quit(); } catch (_) {}
-    }
-    console.log('[NPC] Proceso finalizado.');
-    process.exit(0);
-});
-
-createBot();
-           
