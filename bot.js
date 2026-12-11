@@ -1,80 +1,66 @@
 const mineflayer = require('mineflayer');
 
-const HOST = 'nexuscraft-as8W.aternos.me';
-const PORT = 11460;
-const USERNAME = 'Bot24_7';
+const CONFIG = {
+  host: 'nexuscraft-as8W.aternos.me',
+  port: 11460,
+  username: 'Bot24_7',
+  auth: 'offline',
+  version: false
+};
 
-let bot = null;
-let afkInterval = null;
-let reconnectTimer = null;
+let botInstance = null;
+let moveTimer = null;
 
-function stopAfkLoop() {
-  if (afkInterval) {
-    clearInterval(afkInterval);
-    afkInterval = null;
+function clearMoveTimer() {
+  if (moveTimer) {
+    clearInterval(moveTimer);
+    moveTimer = null;
   }
 }
 
-function connectBot() {
-  stopAfkLoop();
+function launchBot() {
+  clearMoveTimer();
 
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
-
-  console.log(`[BOT] Conectando a ${HOST}:${PORT} como ${USERNAME}...`);
-
-  bot = mineflayer.createBot({
-    host: HOST,
-    port: PORT,
-    username: USERNAME,
-    auth: 'offline',
-    version: false
+  const bot = mineflayer.createBot({
+    host: CONFIG.host,
+    port: CONFIG.port,
+    username: CONFIG.username,
+    auth: CONFIG.auth,
+    version: CONFIG.version
   });
 
-  bot.once('login', () => {
-    console.log('[BOT] Sesión iniciada en el servidor.');
+  botInstance = bot;
+  console.log(`[NPC] Intentando entrar a ${CONFIG.host}:${CONFIG.port} como ${CONFIG.username}...`);
+
+  bot.on('login', () => {
+    console.log('[NPC] Login completado.');
   });
 
   bot.once('spawn', () => {
-    console.log('[BOT] El bot apareció en el mundo.');
+    console.log('[NPC] Spawn listo en el mundo.');
 
-    afkInterval = setInterval(() => {
-      if (!bot || !bot.entity) return;
-
-      try {
-        bot.setControlState('jump', true);
-        setTimeout(() => {
-          if (bot && bot.entity) {
-            bot.setControlState('jump', false);
-          }
-        }, 400);
-
-        const yaw = bot.entity.yaw + 0.5;
-        bot.look(yaw, bot.entity.pitch, false);
-        console.log('[BOT] Acción anti-AFK ejecutada.');
-      } catch (err) {
-        console.log(`[BOT] Aviso en rutina AFK: ${err.message}`);
-      }
-    }, 30000);
+    moveTimer = setInterval(() => {
+      if (!bot.entity) return;
+      bot.setControlState('jump', true);
+      setTimeout(() => {
+        if (bot.entity) bot.setControlState('jump', false);
+      }, 350);
+    }, 25000);
   });
 
   bot.on('kicked', (reason) => {
-    const text = typeof reason === 'object' ? JSON.stringify(reason) : String(reason);
-    console.log(`[BOT] Expulsado del servidor: ${text}`);
+    console.log('[NPC] Expulsado:', typeof reason === 'object' ? JSON.stringify(reason) : reason);
   });
 
   bot.on('error', (err) => {
-    console.log(`[BOT] Error de conexión: ${err.message}`);
+    console.log('[NPC] Error:', err.message);
   });
 
   bot.once('end', (reason) => {
-    stopAfkLoop();
-    console.log(`[BOT] Desconectado (${reason || 'fin de sesión'}). Reintentando en 20s...`);
-    reconnectTimer = setTimeout(connectBot, 20000);
+    clearMoveTimer();
+    console.log(`[NPC] Desconectado (${reason || 'sin motivo'}). Reintentando en 20s...`);
+    setTimeout(launchBot, 20000);
   });
 }
 
-connectBot();
-
+launchBot();
