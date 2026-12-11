@@ -11,7 +11,7 @@ function createBot() {
     const bot = mineflayer.createBot({
         host: 'nexuscraft-as8W.aternos.me',
         port: 11460,
-        username: 'Bot24_7'
+        username: 'Bot24_7',
         version: false
     });
 
