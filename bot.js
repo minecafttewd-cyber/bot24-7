@@ -1,25 +1,29 @@
 const mineflayer = require('mineflayer');
 
+let activeInterval = null;
+
 function createBot() {
+    if (activeInterval) {
+        clearInterval(activeInterval);
+        activeInterval = null;
+    }
+
     const bot = mineflayer.createBot({
-        host: 'nexuscraft-as8W.aternos.me', // Ejemplo: 'mi-servidor.aternos.me'
-        port: 11460,               // Puerto real de tu servidor (normalmente 25565)
-        username: 'Bot24/7',
+        host: 'nexuscraft-as8W.aternos.me',
+        port: 11460,
+        username: 'Bot24_7'
         version: false
     });
 
     bot.on('spawn', () => {
-        console.log(`[NPC] El bot ha aparecido correctamente en el mapa.`);
-        // Si tu servidor No-Premium requiere contraseña, descomenta la línea de abajo:
-        // setTimeout(() => bot.chat('/login TU_CONTRASEÑA'), 4000);
+        console.log('[NPC] El bot ha aparecido correctamente en el mapa.');
     });
 
     bot.on('login', () => {
-        console.log(`[NPC] Conexión establecida con el servidor de Minecraft.`);
+        console.log('[NPC] Conexión establecida con el servidor de Minecraft.');
     });
 
-    // Rutina automatizada del NPC: Buscar cofre, interactuar, cerrar y saltar (Cada 45 segundos)
-    setInterval(async () => {
+    activeInterval = setInterval(async () => {
         if (!bot || !bot.entity) return;
 
         try {
@@ -43,18 +47,23 @@ function createBot() {
             bot.setControlState('jump', true);
             setTimeout(() => bot.setControlState('jump', false), 500);
             console.log('[NPC] Acción anti-inactividad completada con éxito.');
-
         } catch (err) {
             console.log(`[NPC] Error en el ciclo de ejecución: ${err.message}`);
         }
     }, 45000);
 
     bot.on('end', (reason) => {
+        if (activeInterval) {
+            clearInterval(activeInterval);
+            activeInterval = null;
+        }
         console.log(`[NPC] Conexión finalizada por: ${reason}. Reintentando en 25 segundos...`);
         setTimeout(createBot, 25000);
     });
 
-    bot.on('error', (err) => console.log(`[NPC] Error crítico de red detectado: ${err}`));
+    bot.on('error', (err) => {
+        console.log(`[NPC] Error crítico de red detectado: ${err}`);
+    });
 }
 
 createBot();
