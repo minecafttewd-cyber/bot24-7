@@ -2,7 +2,7 @@ const mineflayer = require('mineflayer');
 
 function createBot() {
     const bot = mineflayer.createBot({
-        host: 'mi-servidor.aternos.me', // Ejemplo: 'mi-servidor.aternos.me'
+        host: 'nexuscraft-as8W.aternos.me', // Ejemplo: 'mi-servidor.aternos.me'
         port: 11460,               // Puerto real de tu servidor (normalmente 25565)
         username: 'Bot24/7',
         version: false
